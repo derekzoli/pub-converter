@@ -1,6 +1,6 @@
 """Convertitore .pub -> Scribus .sla modificabile come in Publisher.
 
-Publisher (via COM) legge il documento: caselle di testo con colonne, margini,
+Publisher (via COM), o la lettura diretta del file se Publisher non e' installato, legge il documento: caselle di testo con colonne, margini,
 paragrafi e formattazione, forme, linee e immagini. Il risultato e' un file
 Scribus nativo con cornici di testo vere (il testo va a capo e scorre) e una
 cartella con le immagini.
@@ -13,6 +13,7 @@ Uso:
     --accanto   salva nella stessa cartella del .pub solo il documento (e le immagini per Scribus)
     --elenco    file di testo UTF-8 con un .pub per riga, in aggiunta ai percorsi
     --font      copia accanto al documento i font che usa, nella cartella "Document Fonts"
+    --diretto   legge il .pub senza Publisher anche se e' installato
     --verifica  esporta il risultato in PDF e misura le differenze
                 rispetto al PDF esportato da Publisher
 """
@@ -27,6 +28,7 @@ import sys
 import tempfile
 import threading
 import time
+import winreg
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
@@ -37,6 +39,7 @@ import win32com.client
 import win32com.gen_py
 from win32com.client import gencache
 
+from leggi_diretto import leggi_pub_diretto
 from pub2idml import motivo_tratto, scrivi_idml
 from raccogli_font import raccogli
 
@@ -990,6 +993,14 @@ def pid_publisher() -> set:
     return {int(riga.split('","')[1]) for riga in r.stdout.splitlines() if riga.startswith('"MSPUB')}
 
 
+def publisher_installato() -> bool:
+    try:
+        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, r"Publisher.Application\CLSID"))
+        return True
+    except OSError:
+        return False
+
+
 def apri_publisher():
     """Publisher con le classi generate da pywin32: senza, assegnare doc.Saved fallisce.
 
@@ -1037,6 +1048,7 @@ def main():
     ap.add_argument("--elenco")
     ap.add_argument("--font", action="store_true")
     ap.add_argument("--pdf", action="store_true", help="tiene il PDF esportato da Publisher accanto al risultato")
+    ap.add_argument("--diretto", action="store_true")
     ap.add_argument("--verifica", action="store_true")
     args = ap.parse_args()
     if args.elenco:
@@ -1045,15 +1057,22 @@ def main():
     if not files:
         sys.exit("Nessun file .pub trovato.")
 
-    gia_aperti = pid_publisher()
+    diretto = args.diretto or not publisher_installato()
+    if diretto:
+        print("Publisher non installato: leggo direttamente i file .pub" if not args.diretto else
+              "Lettura diretta dei file .pub", flush=True)
+        if args.pdf or args.verifica:
+            print("  avviso: senza Publisher non si possono creare o confrontare i PDF", flush=True)
+            args.pdf = args.verifica = False
+    gia_aperti = set() if diretto else pid_publisher()
 
     def termina_publisher():
-        for pid in pid_publisher() - gia_aperti:  # solo l'istanza nascosta avviata da questo script
+        for pid in set() if diretto else pid_publisher() - gia_aperti:  # solo l'istanza nascosta avviata da questo script
             subprocess.run(["taskkill", "/F", "/PID", str(pid)], capture_output=True, check=False,
                            creationflags=subprocess.CREATE_NO_WINDOW)
 
     def scaduto():
-        print("Publisher non risponde: interrotto.", flush=True)
+        print("Conversione troppo lunga: interrotta." if diretto else "Publisher non risponde: interrotto.", flush=True)
         termina_publisher()
         os._exit(2)
 
@@ -1067,10 +1086,14 @@ def main():
     font = Font(elenco_font_scribus(percorso_font()))
     pythoncom.CoInitialize()
     try:
-        app = apri_publisher()
+        app = None if diretto else apri_publisher()
     except Exception:
         termina_publisher()
         raise
+
+    def leggi(pub, dove, pdf):
+        return leggi_pub_diretto(pub, dove) if diretto else leggi_pub(app, pub, dove, pdf)
+
     codice = 0
     try:
         for i, pub in enumerate(files, 1):
@@ -1089,13 +1112,13 @@ def main():
                 cartella.mkdir(parents=True, exist_ok=True)
                 if args.formato == "designcraft":
                     # immagini incorporate nell'IDML: si preparano fuori da OneDrive, che blocca le cartelle
-                    dati, avvisi = leggi_pub(app, pub, lavoro, pdf_orig)
+                    dati, avvisi = leggi(pub, lavoro, pdf_orig)
                     idml = lavoro / f"{pub.stem}.idml"
                     scrivi_idml(dati, font, lavoro, idml, Scrittore(dati, font))
                     risultato = cartella / f"{pub.stem}.designcraft"
                     designcraft(idml, risultato)
                 else:
-                    dati, avvisi = leggi_pub(app, pub, cartella, pdf_orig)
+                    dati, avvisi = leggi(pub, cartella, pdf_orig)
                     risultato = cartella / f"{pub.stem}.sla"
                     risultato.write_text(Scrittore(dati, font).documento(), encoding="utf-8")
                 print(f"[{i}/{len(files)}] OK  {pub.name} -> {risultato.name} ({time.time() - t0:.1f}s)", flush=True)
@@ -1125,19 +1148,21 @@ def main():
                 dettaglio = e.args[2][2] if len(e.args) > 2 and e.args[2] else e
                 print(f"[{i}/{len(files)}] ERR {pub.name}: {dettaglio}", flush=True)
                 try:
-                    app.Name
+                    if app:
+                        app.Name
                 except Exception:  # Publisher si e' chiuso: gli altri file ne hanno bisogno
                     termina_publisher()
                     app = apri_publisher()
             finally:
                 provvisoria.cleanup()
     finally:
-        try:
-            app.Quit()
-        except Exception:
-            pass
-        time.sleep(1)
-        termina_publisher()
+        if app:
+            try:
+                app.Quit()
+            except Exception:
+                pass
+            time.sleep(1)
+            termina_publisher()
     sys.stdout.flush()
     os._exit(codice)  # pywin32 puo' restare appeso all'uscita dopo aver letto molti oggetti COM
 

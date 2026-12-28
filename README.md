@@ -23,7 +23,7 @@ The originals are never changed.
 | | |
 |---|---|
 | **Windows** | Required |
-| **Microsoft Publisher** | Required and working: it is what reads the `.pub` files, so the converter cannot work without it |
+| **Microsoft Publisher** | Not essential. If it is installed the converter uses it; if not, it reads the `.pub` files by itself |
 | **Scribus** or **DesignCraft** | The one for the format you choose. Tested with Scribus 1.6.7 and DesignCraft 0.14, in the standard program folders |
 | **The fonts used in your documents** | If they are missing, the look changes. The program can copy them to a `Document Fonts` folder next to the document: DesignCraft loads them by itself, for Scribus they must be installed. Respect the font licenses if you share that folder |
 
@@ -39,6 +39,7 @@ The executable has no digital signature, so Windows or your antivirus may flag i
 ### Known limits
 
 - Tables, WordArt and complex shapes become images, so they cannot be edited
+- Without Publisher: tables and custom tab stops are not imported, some complex shapes become rectangles, only the main color of gradients is kept, and there is no PDF copy or check. Tested only on files from recent Publisher versions
 - Line breaks may differ from the original, especially in DesignCraft: always check important documents
 - Scribus does not simulate italic for fonts without an italic variant
 - Tested on a few real documents, and so far only on the author's PC
@@ -54,7 +55,7 @@ python pub2sla.py FILE_OR_FOLDER --formato designcraft
 
 ### How it was made
 
-I came up with and tested the application, and it was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant. Publisher opens the document and provides text, shapes and images through its COM interface. The PDF exported by Publisher gives the exact position of each line. Finally the native formats are written: `.sla` for Scribus, `.designcraft` for DesignCraft.
+I came up with and tested the application, and it was written with [Claude Code](https://claude.com/claude-code), Anthropic's coding assistant. If Publisher is installed, it opens the document and provides text, shapes and images through its COM interface, and the PDF it exports gives the exact position of each line. Otherwise `leggi_diretto.py` reads the `.pub` file format directly. Finally the native formats are written: `.sla` for Scribus, `.designcraft` for DesignCraft.
 
 ### Author and license
 
@@ -81,7 +82,7 @@ Gli originali non vengono mai modificati.
 | | |
 |---|---|
 | **Windows** | Necessario |
-| **Microsoft Publisher** | Necessario e funzionante: è lui che legge i file `.pub`, senza non si può convertire |
+| **Microsoft Publisher** | Non indispensabile. Se è installato il convertitore lo usa, altrimenti legge da solo i file `.pub` |
 | **Scribus** o **DesignCraft** | Quello del formato scelto. Provati con Scribus 1.6.7 e DesignCraft 0.14, nelle cartelle standard dei programmi |
 | **I font usati nei documenti** | Se mancano, l'aspetto cambia. Il programma può copiarli nella cartella `Document Fonts` accanto al documento: DesignCraft li carica da solo, per Scribus vanno installati. Rispetta le licenze dei font se condividi quella cartella |
 
@@ -97,6 +98,7 @@ L'eseguibile non ha una firma digitale: la prima volta Windows o l'antivirus pos
 ### Limiti da conoscere
 
 - Tabelle, WordArt e forme complesse diventano immagini, quindi non modificabili
+- Senza Publisher: tabelle e tabulazioni personalizzate non vengono importate, alcune forme complesse diventano rettangoli, delle sfumature resta solo il colore principale e non ci sono copia PDF e verifica. Provato solo su file di versioni recenti di Publisher
 - Gli a capo possono cambiare rispetto all'originale, soprattutto in DesignCraft: ricontrolla sempre i documenti importanti
 - Scribus non simula il corsivo per i font che non ne hanno uno
 - Provato su pochi documenti reali e, per ora, solo sul PC dell'autore
@@ -112,7 +114,7 @@ python pub2sla.py FILE_O_CARTELLA --formato designcraft
 
 ### Come è stata fatta
 
-L'applicazione è stata ideata e collaudata da me e scritta con [Claude Code](https://claude.com/claude-code), l'assistente di programmazione di Anthropic. Publisher apre il documento e fornisce testi, forme e immagini attraverso la sua interfaccia COM. Il PDF esportato da Publisher dà le posizioni esatte delle righe. Infine vengono scritti i formati nativi: `.sla` per Scribus, `.designcraft` per DesignCraft.
+L'applicazione è stata ideata e collaudata da me e scritta con [Claude Code](https://claude.com/claude-code), l'assistente di programmazione di Anthropic. Se Publisher è installato, apre il documento e fornisce testi, forme e immagini attraverso la sua interfaccia COM, e il PDF che esporta dà le posizioni esatte delle righe. Altrimenti `leggi_diretto.py` legge direttamente il formato `.pub`. Infine vengono scritti i formati nativi: `.sla` per Scribus, `.designcraft` per DesignCraft.
 
 ### Autore e licenza
 

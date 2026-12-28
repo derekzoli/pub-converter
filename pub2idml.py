@@ -8,6 +8,8 @@ import zipfile
 from pathlib import Path
 from xml.sax.saxutils import escape, quoteattr
 
+from raccogli_font import famiglia_tipografica
+
 PKG = 'xmlns:idPkg="http://ns.adobe.com/AdobeInDesign/idml/1.0/packaging" DOMVersion="16.0"'
 TESTA = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
 GRADI_CORSIVO_SIMULATO = 18.4  # l'inclinazione che Publisher usa sui font senza corsivo
@@ -61,6 +63,9 @@ class ScrittoreIdml:
         for k in range(len(parole), 0, -1):
             if "".join(c for c in " ".join(parole[:k]).lower() if c.isalnum()) == chiave:
                 famiglia, stile = " ".join(parole[:k]), " ".join(parole[k:]) or "Regular"
+                corta = famiglia_tipografica(famiglia)
+                if corta:  # es. 'Advent Pro SemiBold': col nome intero DesignCraft usa il peso normale
+                    famiglia, stile = corta, f"{famiglia[len(corta):].strip()} {stile}".removesuffix(" Regular")
                 break
         else:  # es. 'AbadiMT-ExtraLight ☞': famiglia registrata con un nome diverso
             famiglia, stile = parole[0], " ".join(p for p in parole[1:] if p.isascii()) or "Regular"
@@ -121,7 +126,7 @@ class ScrittoreIdml:
         runs = p["runs"] or [{"t": "", "font": "Arial", "size": p["size"], "b": False, "i": False, "u": False,
                               "color": "000000", "scala": 100}]
         for i, r in enumerate(runs):
-            interno += self.intervallo(r, p["ls"], not ultimo and i == len(runs) - 1)
+            interno += self.intervallo(r, r.get("ls") or p["ls"], not ultimo and i == len(runs) - 1)
         return f"<ParagraphStyleRange {a}>{interno}</ParagraphStyleRange>"
 
     def storia(self, id_storia, t) -> str:
@@ -247,12 +252,15 @@ class ScrittoreIdml:
         colonne = t["cols"] if t else 1
         gap = t["gap"] if t else 0
         aggancio = AGGANCIO.get(t["valign"] if t else 0, "TopAlign")
+        prima_riga = 'FirstBaselineOffset="AscentOffset" MinimumFirstBaselineOffset="0"'
+        if t and t.get("prima_base"):  # nota solo leggendo il .pub senza Publisher
+            prima_riga = f'FirstBaselineOffset="FixedHeight" MinimumFirstBaselineOffset="{n(t["prima_base"])}"'
         inset = "".join(f'<ListItem type="unit">{n(v)}</ListItem>' for v in (m[1], m[0], m[3], m[2]))
         return (f'<TextFrame Self="{io["id"]}" ParentStory="{io["storia"]}" PreviousTextFrame="{io["prec"]}" '
                 f'NextTextFrame="{io["succ"]}" ContentType="TextType" {self.aspetto(o, meta_h)}{self.angoli(o)}>'
                 f'{self.geometria(o["x"], o["y"], o["x"] + o["w"], o["y"] + o["h"])}{self.effetti(o)}'
                 f'<TextFramePreference TextColumnCount="{colonne}" TextColumnGutter="{n(gap)}" '
-                f'FirstBaselineOffset="AscentOffset" MinimumFirstBaselineOffset="0" VerticalJustification="{aggancio}" '
+                f'{prima_riga} VerticalJustification="{aggancio}" '
                 f'IgnoreWrap="{"true" if o.get("ignora_scontorni") else "false"}"><Properties><InsetSpacing type="list">{inset}</InsetSpacing></Properties>'
                 f"</TextFramePreference>{self.scontorno(o)}</TextFrame>")
 
@@ -427,6 +435,7 @@ def scrivi_idml(dati, font, cartella: Path, dest: Path, adattatore):
             o["pagina_w"] = p["w"]
         adattatore.adatta_contorni(p["oggetti"], per_scribus=False)
         solo_scontorni_sopra(p["oggetti"])
+        velature_sotto_ai_testi(p["oggetti"])
         for o in p["oggetti"]:
             ancora_in_alto(o)
     ScrittoreIdml(dati, font, cartella).scrivi(dest)
@@ -453,6 +462,21 @@ def solo_scontorni_sopra(oggetti):
         sopra = any(x["wrap"][0] and si_toccano(x, o) for x in oggetti[j + 1:])
         if sotto and not sopra:
             o["ignora_scontorni"] = True
+
+
+def velature_sotto_ai_testi(oggetti):
+    """Un riempimento trasparente qui diventa pieno: se sta sopra a un testo lo nasconderebbe.
+    Si sposta subito sotto al testo, a meno che in mezzo non copra anche qualcosa di pieno."""
+    for o in [x for x in oggetti if x["tipo"] == "forma" and x.get("fill_t") and not x["wrap"][0]]:
+        j = posto = oggetti.index(o)
+        for i in range(j - 1, -1, -1):
+            x = oggetti[i]
+            if not si_toccano(x, o) or x["tipo"] == "linea":
+                continue
+            if x["tipo"] != "testo" or "fill" in x:
+                break
+            posto = i
+        oggetti.insert(posto, oggetti.pop(j))
 
 
 def ancora_in_alto(o):

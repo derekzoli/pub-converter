@@ -104,6 +104,17 @@ def file_della_famiglia(famiglia):
     return []
 
 
+def famiglia_tipografica(famiglia):
+    """'Advent Pro SemiBold' -> 'Advent Pro', se il font dichiara che il resto del nome e' il peso."""
+    parole = famiglia.split()
+    for _, nomi, _ in catalogo():
+        if norm(famiglia) in nomi[1] and nomi[16]:
+            for k in range(len(parole) - 1, 0, -1):
+                if norm(" ".join(parole[:k])) in nomi[16]:
+                    return " ".join(parole[:k])
+    return None
+
+
 def vietato_copiare(licenza) -> bool:
     return licenza & 0x000E == 0x0002  # "Restricted": gli altri bit, se presenti, lo annullano
 

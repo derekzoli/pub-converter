@@ -16,7 +16,6 @@ import sys
 import tempfile
 import threading
 import tkinter as tk
-import winreg
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -25,9 +24,9 @@ CARTELLA = Path(sys.executable if ESEGUIBILE else __file__).resolve().parent
 if not ESEGUIBILE:  # l'eseguibile usa solo la sua copia, non i .py accanto
     sys.path.insert(0, str(CARTELLA))
 import pub2sla  # noqa: E402
-from pub2sla import DESIGNCRAFT, SCRIBUS, pid_publisher  # noqa: E402
+from pub2sla import DESIGNCRAFT, SCRIBUS, pid_publisher, publisher_installato  # noqa: E402
 
-VERSIONE = "1.2"
+VERSIONE = "1.3"
 PREFISSO_CREATO = "  creato: "
 ARG_CONVERTI = "--converti"
 if ESEGUIBILE:
@@ -86,7 +85,7 @@ TESTI = {
         "apri_doc": "Apri documento",
         "apri_cart": "Apri cartella",
         "manca_prog": "Attenzione: programma non trovato in {p}\n",
-        "manca_pub": "Attenzione: Microsoft Publisher non risulta installato: senza non si può convertire.\n",
+        "manca_pub": "Publisher non è installato: i file .pub vengono letti direttamente. Copia PDF e verifica non sono disponibili.\n",
         "manca_cart": "Manca la cartella",
         "manca_cart_testo": "Scegli la cartella in cui salvare.",
         "in_corso": "Conversione in corso…",
@@ -125,8 +124,8 @@ TESTI = {
         "r_online": "solo online",
         "r_nuovo": "da convertire",
         "r_conferma_titolo": "Conferma",
-        "r_conferma": "Convertire {n} file in {formato}?\n\nTempo stimato: circa {t}. Publisher resta occupato "
-                      "per tutta la durata.\nGli originali non vengono modificati.",
+        "r_conferma": "Convertire {n} file in {formato}?\n\nTempo stimato: circa {t}.\n"
+                      "Gli originali non vengono modificati.",
         "r_conf_online": "\n\n{o} file sono solo su OneDrive e verranno scaricati.",
         "r_conf_gia": "\n\n{g} file già convertiti verranno sovrascritti.",
         "ore": "{o} ore e {m} minuti",
@@ -148,12 +147,12 @@ TESTI = {
             ("p", "Derek Zoli."),
             ("h", "Come è stata fatta"),
             ("p", "L'applicazione è stata ideata e collaudata da me e scritta con Claude Code, l'assistente di "
-                  "programmazione di Anthropic. È scritta in Python: Publisher apre il documento e fornisce testi, "
-                  "forme e immagini; il PDF esportato da Publisher dà le posizioni esatte delle righe; infine "
+                  "programmazione di Anthropic. È scritta in Python: se c'è, Publisher apre il documento e fornisce "
+                  "testi, forme e immagini; altrimenti il programma legge da solo il file .pub. Infine "
                   "vengono scritti i formati nativi: .sla per Scribus e .designcraft per DesignCraft."),
             ("h", "Cosa serve installato"),
             ("p", "• Windows\n"
-                  "• Microsoft Publisher funzionante: è indispensabile, è lui che legge i file .pub\n"
+                  "• Microsoft Publisher non è indispensabile: se manca, il programma legge da solo i file .pub\n"
                   "• Scribus (provato con la 1.6.7) oppure DesignCraft (provato con la 0.14), secondo il formato "
                   "scelto, installati nelle cartelle dei programmi\n"
                   "• I font usati nei documenti: se mancano, l'aspetto cambia. Il programma può copiarli nella "
@@ -161,7 +160,8 @@ TESTI = {
                   "installati. Rispetta le licenze dei font se condividi quella cartella\n"
                   "Python non serve: l'eseguibile lo contiene già."),
             ("h", "Limiti da conoscere"),
-            ("p", "• Tabelle, WordArt e forme complesse diventano immagini, quindi non modificabili\n"
+            ("p", "• Tabelle, WordArt e forme complesse diventano immagini, quindi non modificabili; senza Publisher le "
+                  "tabelle non vengono importate e alcune forme complesse diventano rettangoli\n"
                   "• Gli a capo possono cambiare rispetto all'originale, soprattutto in DesignCraft: "
                   "ricontrolla sempre i documenti importanti\n"
                   "• L'eseguibile non ha una firma digitale: Windows o l'antivirus possono segnalarlo"),
@@ -205,7 +205,7 @@ TESTI = {
         "apri_doc": "Open document",
         "apri_cart": "Open folder",
         "manca_prog": "Warning: program not found in {p}\n",
-        "manca_pub": "Warning: Microsoft Publisher does not appear to be installed: conversion needs it.\n",
+        "manca_pub": "Publisher is not installed: .pub files are read directly. PDF copy and check are not available.\n",
         "manca_cart": "Folder missing",
         "manca_cart_testo": "Choose the folder to save to.",
         "in_corso": "Converting…",
@@ -243,8 +243,8 @@ TESTI = {
         "r_online": "online only",
         "r_nuovo": "to convert",
         "r_conferma_titolo": "Confirm",
-        "r_conferma": "Convert {n} files to {formato}?\n\nEstimated time: about {t}. Publisher stays busy the whole "
-                      "time.\nThe originals are not changed.",
+        "r_conferma": "Convert {n} files to {formato}?\n\nEstimated time: about {t}.\n"
+                      "The originals are not changed.",
         "r_conf_online": "\n\n{o} files are on OneDrive only and will be downloaded.",
         "r_conf_gia": "\n\n{g} files already converted will be overwritten.",
         "ore": "{o} hours and {m} minutes",
@@ -265,12 +265,12 @@ TESTI = {
             ("p", "Derek Zoli."),
             ("h", "How it was made"),
             ("p", "I came up with and tested the application, and it was written with Claude Code, Anthropic's "
-                  "coding assistant. It is written in Python: Publisher opens the document and provides text, shapes "
-                  "and images; the PDF exported by Publisher gives the exact position of each line; finally the "
+                  "coding assistant. It is written in Python: if present, Publisher opens the document and provides "
+                  "text, shapes and images; otherwise the program reads the .pub file by itself. Finally the "
                   "native formats are written: .sla for Scribus, .designcraft for DesignCraft."),
             ("h", "What you need installed"),
             ("p", "• Windows\n"
-                  "• A working copy of Microsoft Publisher: this is essential, as it is what reads the .pub files\n"
+                  "• Microsoft Publisher is not essential: without it, the program reads the .pub files by itself\n"
                   "• Scribus (tested with 1.6.7) or DesignCraft (tested with 0.14), depending on the chosen format, "
                   "installed in the program folders\n"
                   "• The fonts used in your documents: if they are missing, the look changes. The program can copy "
@@ -278,7 +278,8 @@ TESTI = {
                   "Scribus they must be installed. Respect the font licenses if you share that folder\n"
                   "You do not need Python: the executable already includes it."),
             ("h", "Known limits"),
-            ("p", "• Tables, WordArt and complex shapes become images, so they cannot be edited\n"
+            ("p", "• Tables, WordArt and complex shapes become images, so they cannot be edited; without Publisher, "
+                  "tables are not imported and some complex shapes become rectangles\n"
                   "• Line breaks may differ from the original, especially in DesignCraft: always check important "
                   "documents\n"
                   "• The executable has no digital signature: Windows or your antivirus may flag it"),
@@ -292,6 +293,16 @@ TESTI = {
 
 # i messaggi di pub2sla nascono in italiano
 MESSAGGI_EN = [
+    ("Publisher non installato: leggo direttamente i file .pub", "Publisher not installed: reading the .pub files directly"),
+    ("senza Publisher non si possono creare o confrontare i PDF", "without Publisher PDFs cannot be created or compared"),
+    ("Conversione troppo lunga: interrotta.", "Conversion took too long: stopped."),
+    ("tabella non importata, serve Publisher", "table not imported, Publisher is needed"),
+    ("immagine non leggibile", "image cannot be read"),
+    ("importato come immagine", "imported as an image"),
+    ("forma complessa importata come rettangolo", "complex shape imported as a rectangle"),
+    ("forma libera", "freeform shape"),
+    ("tabulazioni personalizzate non importate: controllare gli allineamenti", "custom tab stops not imported: check the alignment"),
+    ("formato non riconosciuto", "unrecognized format"),
     ("  avviso:", "  warning:"),
     ("Publisher non risponde: interrotto.", "Publisher is not responding: stopped."),
     ("tabella importata come immagine (non modificabile)", "table imported as an image (not editable)"),
@@ -329,14 +340,6 @@ def salva_lingua(lingua):
         IMPOSTAZIONI.write_text(json.dumps({"lingua": lingua}), encoding="utf-8")
     except OSError:
         pass  # alla prossima apertura si riparte dalla lingua di Windows
-
-
-def publisher_installato():
-    try:
-        winreg.CloseKey(winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, "Publisher.Application"))
-        return True
-    except OSError:
-        return False
 
 
 def dischi():
@@ -437,7 +440,7 @@ class Ricerca:
         self.tabella.bind("<Button-1>", self.clic)
 
         ttk.Checkbutton(win, text=t("raccogli"), variable=app.raccogli_lista).pack(anchor="w", **pad)
-        ttk.Checkbutton(win, text=t("tieni_pdf"), variable=app.tieni_pdf).pack(anchor="w", padx=10)
+        ttk.Checkbutton(win, text=t("tieni_pdf"), variable=app.tieni_pdf, state=app.stato_pdf).pack(anchor="w", padx=10)
 
         azioni = ttk.Frame(win)
         azioni.pack(fill="x", **pad)
@@ -578,6 +581,7 @@ class App:
         self.raccogli = tk.BooleanVar(value=True)
         self.raccogli_lista = tk.BooleanVar(value=False)  # con Cerca e converti aggiunge una cartella per ogni posto
         self.tieni_pdf = tk.BooleanVar(value=False)
+        self.stato_pdf = "normal" if publisher_installato() else "disabled"  # il PDF lo crea Publisher
         self.nome_lingua = tk.StringVar()
 
         root.geometry("720x680")
@@ -650,10 +654,10 @@ class App:
         self.sfoglia.pack(side="left")
 
         ttk.Checkbutton(root, text=t("raccogli"), variable=self.raccogli).pack(anchor="w", padx=10, pady=(4, 0))
-        ttk.Checkbutton(root, text=t("tieni_pdf"), variable=self.tieni_pdf).pack(anchor="w", padx=10, pady=(4, 0))
+        ttk.Checkbutton(root, text=t("tieni_pdf"), variable=self.tieni_pdf, state=self.stato_pdf).pack(anchor="w", padx=10, pady=(4, 0))
         azioni = ttk.Frame(root)
         azioni.pack(fill="x", **pad)
-        ttk.Checkbutton(azioni, text=t("verifica"), variable=self.verifica).pack(side="left")
+        ttk.Checkbutton(azioni, text=t("verifica"), variable=self.verifica, state=self.stato_pdf).pack(side="left")
         self.annulla_btn = ttk.Button(azioni, text=t("annulla"), command=self.annulla, state="disabled")
         self.annulla_btn.pack(side="right")
         self.converti_btn = ttk.Button(azioni, text=t("converti"), command=self.avvia,
